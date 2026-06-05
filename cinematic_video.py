@@ -20,6 +20,9 @@ Usage:
 import os
 import sys
 import numpy as np
+
+# Force working directory to the folder where this script lives
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont
 from moviepy.editor import (
     VideoFileClip, ImageClip, AudioFileClip, CompositeVideoClip,
