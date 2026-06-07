@@ -37,7 +37,7 @@ import moviepy.video.fx.all as vfx
 # ─────────────────────────────────────────────
 
 OUTPUT_FILE    = "output_final.mp4"
-OUTPUT_RES     = (1920, 1080)          # Full HD
+OUTPUT_RES     = (1080, 1920)          # 9:16 vertical (Reels / Shorts / TikTok)
 FPS            = 24
 FONT_SIZE      = 52
 SUBTITLE_COLOR = "white"
@@ -234,6 +234,60 @@ def apply_vignette(img: Image.Image) -> Image.Image:
     return Image.fromarray(img_array.astype(np.uint8))
 
 
+def make_smoke_layer(w: int, h: int, seed: int) -> np.ndarray:
+    """Generate a soft drifting smoke/fog texture (single static field, animated via offset)."""
+    rng = np.random.default_rng(seed)
+    base = rng.normal(0, 1, (h // 4, w // 4))
+    smoke = Image.fromarray(((base - base.min()) / (base.ptp() + 1e-6) * 255).astype(np.uint8))
+    smoke = smoke.resize((w, h), Image.BICUBIC)
+    smoke = smoke.filter(ImageFilter.GaussianBlur(radius=40))
+    return np.array(smoke, dtype=np.float32)
+
+
+def apply_smoke_drift(frame: np.ndarray, smoke_field: np.ndarray, t: float, intensity: float = 0.16) -> np.ndarray:
+    """Overlay slowly drifting smoke onto a frame."""
+    h, w = frame.shape[:2]
+    shift = int((t * 18) % w)
+    drifted = np.roll(smoke_field, shift, axis=1)
+    drifted = (drifted / 255.0) * intensity
+    out = frame.astype(np.float32)
+    for c in range(3):
+        out[:, :, c] = np.clip(out[:, :, c] + drifted * 90, 0, 255)
+    return out.astype(np.uint8)
+
+
+def apply_light_leak(frame: np.ndarray, t: float, w: int, h: int) -> np.ndarray:
+    """Drifting warm amber light streak across one corner."""
+    out = frame.astype(np.float32)
+    cx = int(w * (0.15 + 0.15 * np.sin(t * 0.25)))
+    cy = int(h * 0.1)
+    yy, xx = np.mgrid[0:h, 0:w]
+    dist = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+    radius = w * 0.55
+    glow = np.clip(1.0 - dist / radius, 0, 1) ** 2 * 70
+    out[:, :, 0] = np.clip(out[:, :, 0] + glow * 1.0, 0, 255)   # warm red
+    out[:, :, 1] = np.clip(out[:, :, 1] + glow * 0.65, 0, 255)  # amber green
+    out[:, :, 2] = np.clip(out[:, :, 2] + glow * 0.25, 0, 255)  # slight blue
+    return out.astype(np.uint8)
+
+
+def apply_film_grain(frame: np.ndarray, rng: np.random.Generator, strength: float = 9.0) -> np.ndarray:
+    """Per-frame flickering grain — authentic analog film texture."""
+    noise = rng.normal(0, strength, frame.shape[:2])
+    out = frame.astype(np.float32)
+    for c in range(3):
+        out[:, :, c] = np.clip(out[:, :, c] + noise, 0, 255)
+    return out.astype(np.uint8)
+
+
+def apply_chromatic_aberration(frame: np.ndarray, shift: int = 3) -> np.ndarray:
+    """Slight RGB channel split toward the edges — lens-glass cinematic look."""
+    out = frame.copy()
+    out[:, shift:, 0] = frame[:, :-shift, 0]     # red shifts right
+    out[:, :-shift, 2] = frame[:, shift:, 2]     # blue shifts left
+    return out
+
+
 def make_ken_burns_clip(img_array: np.ndarray,
                          kb: dict,
                          duration: float,
@@ -248,8 +302,12 @@ def make_ken_burns_clip(img_array: np.ndarray,
     total_frames  = int(duration * fps)
     frames        = []
 
+    smoke_field = make_smoke_layer(output_w, output_h, seed=hash(duration) % (2**32))
+    grain_rng   = np.random.default_rng(hash((duration, kb["zoom_start"])) % (2**32))
+
     for i in range(total_frames):
         t = i / max(total_frames - 1, 1)   # 0.0 → 1.0
+        t_seconds = i / fps
 
         # Ease-in-out cubic
         t_ease = t * t * (3 - 2 * t)
@@ -278,8 +336,15 @@ def make_ken_burns_clip(img_array: np.ndarray,
             y1 = max(0, y2 - crop_h)
 
         crop = img_array[y1:y2, x1:x2]
-        frame = Image.fromarray(crop).resize((output_w, output_h), Image.LANCZOS)
-        frames.append(np.array(frame))
+        frame = np.array(Image.fromarray(crop).resize((output_w, output_h), Image.LANCZOS))
+
+        # Cinematic post-processing stack
+        frame = apply_chromatic_aberration(frame, shift=2)
+        frame = apply_light_leak(frame, t_seconds, output_w, output_h)
+        frame = apply_smoke_drift(frame, smoke_field, t_seconds)
+        frame = apply_film_grain(frame, grain_rng, strength=7.0)
+
+        frames.append(frame)
 
     # Combine frames into a clip
     def make_frame(t):
