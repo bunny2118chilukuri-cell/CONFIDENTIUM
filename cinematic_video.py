@@ -289,35 +289,74 @@ def make_ken_burns_clip(img_array: np.ndarray,
     return VideoClip(make_frame, duration=duration)
 
 
+def _load_font(size: int) -> ImageFont.FreeTypeFont:
+    """Try a few common system fonts, fall back to PIL default."""
+    candidates = [
+        "georgiab.ttf", "georgia.ttf",
+        "arialbd.ttf", "arial.ttf",
+        "C:/Windows/Fonts/georgiab.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+    ]
+    for name in candidates:
+        try:
+            return ImageFont.truetype(name, size)
+        except Exception:
+            continue
+    return ImageFont.load_default()
+
+
 def make_subtitle_clip(text: str, duration: float,
-                        output_w: int, output_h: int) -> CompositeVideoClip:
-    """Render cinematic subtitle bar at the bottom of the frame."""
-    # Semi-transparent black bar behind text
-    bar_h   = 140
-    bar_img = np.zeros((bar_h, output_w, 4), dtype=np.uint8)
+                        output_w: int, output_h: int):
+    """Render a cinematic subtitle bar + text as a single static overlay (Pillow only, no ImageMagick)."""
+    bar_h = 160
+    overlay = Image.new("RGBA", (output_w, bar_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # Gradient dark bar behind text
     for row in range(bar_h):
-        alpha = int(160 * (row / bar_h))  # gradient fade
-        bar_img[row, :, 3] = alpha
-    bar_clip = (ImageClip(bar_img, ismask=False)
+        alpha = int(165 * (row / bar_h))
+        draw.line([(0, row), (output_w, row)], fill=(0, 0, 0, alpha))
+
+    font = _load_font(FONT_SIZE)
+
+    # Word-wrap the text to fit width
+    max_width = output_w - 160
+    lines = []
+    for raw_line in text.split("\n"):
+        words = raw_line.split(" ")
+        current = ""
+        for word in words:
+            trial = (current + " " + word).strip()
+            bbox = draw.textbbox((0, 0), trial, font=font)
+            if bbox[2] - bbox[0] <= max_width:
+                current = trial
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+
+    # Draw each line centered, with a black stroke for legibility
+    line_height = FONT_SIZE + 14
+    total_h = line_height * len(lines)
+    start_y = (bar_h - total_h) // 2 + 6
+
+    for i, line in enumerate(lines):
+        bbox = draw.textbbox((0, 0), line, font=font)
+        text_w = bbox[2] - bbox[0]
+        x = (output_w - text_w) // 2
+        y = start_y + i * line_height
+        draw.text((x, y), line, font=font, fill=(255, 255, 255, 255),
+                  stroke_width=2, stroke_fill=(0, 0, 0, 255))
+
+    overlay_array = np.array(overlay)
+
+    sub_clip = (ImageClip(overlay_array)
                 .set_duration(duration)
                 .set_position(("center", output_h - bar_h)))
 
-    # Text
-    txt_clip = (TextClip(
-                    text,
-                    fontsize=FONT_SIZE,
-                    color=SUBTITLE_COLOR,
-                    font=SUBTITLE_FONT,
-                    align="center",
-                    method="caption",
-                    size=(output_w - 160, None),
-                    stroke_color="black",
-                    stroke_width=2,
-                )
-                .set_duration(duration)
-                .set_position(("center", output_h - bar_h + 18)))
-
-    return [bar_clip, txt_clip]
+    return [sub_clip]
 
 
 # ─────────────────────────────────────────────
