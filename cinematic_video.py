@@ -219,8 +219,8 @@ def apply_vignette(img: Image.Image) -> Image.Image:
     steps = 80
     for i in range(steps, 0, -1):
         ratio  = i / steps
-        margin_x = int(w * (1 - ratio) * 0.55)
-        margin_y = int(h * (1 - ratio) * 0.55)
+        margin_x = min(int(w * (1 - ratio) * 0.55), w // 2 - 1)
+        margin_y = min(int(h * (1 - ratio) * 0.55), h // 2 - 1)
         brightness_val = int(255 * (ratio ** 1.6))
         draw.ellipse(
             [margin_x, margin_y, w - margin_x, h - margin_y],
