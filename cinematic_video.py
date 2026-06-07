@@ -25,7 +25,7 @@ import numpy as np
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont
 from moviepy.editor import (
-    VideoFileClip, ImageClip, AudioFileClip, CompositeVideoClip,
+    VideoFileClip, VideoClip, ImageClip, AudioFileClip, CompositeVideoClip,
     CompositeAudioClip, concatenate_videoclips, TextClip, ColorClip
 )
 from moviepy.audio.AudioClip import AudioArrayClip
@@ -286,7 +286,7 @@ def make_ken_burns_clip(img_array: np.ndarray,
         idx = min(int(t * fps), len(frames) - 1)
         return frames[idx]
 
-    return ImageClip(make_frame, duration=duration, ismask=False)
+    return VideoClip(make_frame, duration=duration)
 
 
 def make_subtitle_clip(text: str, duration: float,
