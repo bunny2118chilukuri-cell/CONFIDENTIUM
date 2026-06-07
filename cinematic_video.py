@@ -238,7 +238,8 @@ def make_smoke_layer(w: int, h: int, seed: int) -> np.ndarray:
     """Generate a soft drifting smoke/fog texture (single static field, animated via offset)."""
     rng = np.random.default_rng(seed)
     base = rng.normal(0, 1, (h // 4, w // 4))
-    smoke = Image.fromarray(((base - base.min()) / (base.ptp() + 1e-6) * 255).astype(np.uint8))
+    base_range = base.max() - base.min()
+    smoke = Image.fromarray(((base - base.min()) / (base_range + 1e-6) * 255).astype(np.uint8))
     smoke = smoke.resize((w, h), Image.BICUBIC)
     smoke = smoke.filter(ImageFilter.GaussianBlur(radius=40))
     return np.array(smoke, dtype=np.float32)
