@@ -1,0 +1,22 @@
+{
+  "name": "jensen-remotion",
+  "version": "1.0.0",
+  "description": "Jensen Huang CEO Introduction — Cyberpunk/Tech-Corporate",
+  "scripts": {
+    "start": "remotion studio",
+    "build": "remotion render src/index.ts JensenIntro out/jensen_intro.mp4",
+    "upgrade": "remotion upgrade"
+  },
+  "dependencies": {
+    "@remotion/renderer": "^4.0.0",
+    "remotion": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.0.0",
+    "@types/react-dom": "^18.0.0",
+    "typescript": "^5.0.0"
+  },
+  "remotion": {
+    "entryPoint": "src/index.ts"
+  }
+}
